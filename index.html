@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ff6300'/%3E%3Ctext x='6' y='25' font-family='Arial' font-weight='900' font-size='26'%3EB%3C/text%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Baaz Ecosystem — Interactive 3D Stage</title>
+    <link rel="preload" href="./fonts/VT323.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/BasementGrotesque-Black.otf" as="font" type="font/otf" crossorigin />
+    <link rel="preload" href="./decoders/draco/draco_decoder.wasm" as="fetch" crossorigin />
+    <link rel="preload" href="./decoders/basis/basis_transcoder.wasm" as="fetch" crossorigin />
+    <link rel="preload" href="./env/area-light-float.bin" as="fetch" crossorigin />
+    <link rel="preload" href="./models/textures/Battery_normal.webp" as="image" type="image/webp" crossorigin />
+    <link rel="preload" href="./models/scooter.glb" as="fetch" crossorigin />
+    <link rel="preload" href="./models/swap-station.glb" as="fetch" crossorigin />
+    <link rel="preload" href="./models/battery.glb" as="fetch" crossorigin />
+    <link rel="preload" href="./env/studio_small_08_1k.hdr" as="fetch" crossorigin />
+    <style>
+      @font-face {
+        font-family: 'VT323';
+        src: url('./fonts/VT323.woff2') format('woff2');
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Basement Grotesque';
+        src: url('./fonts/BasementGrotesque-Black.otf') format('opentype');
+        font-weight: 900;
+        font-style: normal;
+        font-display: swap;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="baaz-stage" class="baaz-stage" aria-label="Baaz Ecosystem 3D Showcase"></section>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
