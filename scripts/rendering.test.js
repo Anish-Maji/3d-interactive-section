@@ -118,7 +118,7 @@ test('quality tier resolver assigns high, medium, and low caps deterministically
   });
   assert.equal(high.tier, 'high');
   assert.equal(high.keyShadowSize, 2048);
-  assert.equal(high.pauseReflectorOnMorph, false);
+  assert.equal(high.pauseReflectorOnMorph, true);
   assert.equal(high.cameraRefreshMs, 32);
 
   const medium = resolveQualityTier({

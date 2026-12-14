@@ -13,7 +13,7 @@ export class SilhouetteOutline {
         magFilter: THREE.LinearFilter,
         // The quad samples only red. Every selected surface writes the same mask value.
         format: THREE.RedFormat,
-        depthBuffer: false,
+        depthBuffer: true,
         stencilBuffer: false,
       },
     );
@@ -23,6 +23,20 @@ export class SilhouetteOutline {
       side: THREE.DoubleSide,
       depthTest: false,
       depthWrite: false,
+    });
+
+    this.dimMaskMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      depthTest: true,
+      depthWrite: true,
+    });
+
+    this.occluderMaskMaterial = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      side: THREE.DoubleSide,
+      depthTest: true,
+      depthWrite: true,
     });
 
     this.quadScene = new THREE.Scene();
@@ -90,9 +104,50 @@ export class SilhouetteOutline {
     this.quadMesh.frustumCulled = false;
     this.quadScene.add(this.quadMesh);
 
+    this.fadeQuadScene = new THREE.Scene();
+    this.fadeQuadMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tMask: { value: this.maskRT.texture },
+        uFadeAlpha: { value: 0.0 },
+        uWallColor: { value: new THREE.Color('#d5dbe4') },
+        uPlinthColor: { value: new THREE.Color('#eceff4') },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tMask;
+        uniform float uFadeAlpha;
+        uniform vec3 uWallColor;
+        uniform vec3 uPlinthColor;
+        varying vec2 vUv;
+
+        void main() {
+          if (uFadeAlpha <= 0.002) discard;
+          float mask = texture2D(tMask, vUv).r;
+          if (mask <= 0.004) discard;
+          vec3 bg = mix(uPlinthColor, uWallColor, smoothstep(0.22, 0.68, vUv.y));
+          gl_FragColor = vec4(bg, mask * uFadeAlpha);
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    this.fadeQuadMesh = new THREE.Mesh(quadGeo.clone(), this.fadeQuadMaterial);
+    this.fadeQuadMesh.frustumCulled = false;
+    this.fadeQuadScene.add(this.fadeQuadMesh);
+
     this.selectedGroups = [];
+    this.otherGroups = [];
     this.opacity = 0;
     this.targetOpacity = 0;
+    this._spotlightMix = 0;
     this._viewportWidth = Math.max(1, width);
     this._viewportHeight = Math.max(1, height);
     this._localBoxes = new WeakMap();
@@ -104,6 +159,8 @@ export class SilhouetteOutline {
     this._lastProjection = new THREE.Matrix4();
     this.settings = {
       enabled: true,
+      hoverMode: 'opacity',
+      dimOpacity: 0.50,
       color: '#ff7f24',
       thickness: 2.35,
       opacity: 1.0,
@@ -118,21 +175,22 @@ export class SilhouetteOutline {
   applySettings() {
     this.quadMaterial.uniforms.uColor.value.set(this.settings.color);
     this.quadMaterial.uniforms.uThickness.value = this.settings.thickness;
+    const spotSuppress = 1.0 - Math.min(1.0, this._spotlightMix * 2.5);
+    this.fadeQuadMaterial.uniforms.uFadeAlpha.value =
+      (1.0 - this.settings.dimOpacity) * this.opacity * spotSuppress;
+    this._maskDirty = true;
   }
 
-  setSelectedObject(groupOrGroups) {
-    const nextGroups = Array.isArray(groupOrGroups)
-      ? groupOrGroups.filter(Boolean)
-      : groupOrGroups
-        ? [groupOrGroups]
-        : [];
+  setBackdropColors(wallColor, plinthColor) {
+    if (wallColor) this.fadeQuadMaterial.uniforms.uWallColor.value.copy(wallColor);
+    if (plinthColor) this.fadeQuadMaterial.uniforms.uPlinthColor.value.copy(plinthColor);
+  }
 
-    const same =
-      nextGroups.length === this.selectedGroups.length &&
-      nextGroups.every((g, i) => g === this.selectedGroups[i]);
-    if (same) return;
-    this._maskDirty = true;
+  setSpotlightMix(mix) {
+    this._spotlightMix = mix;
+  }
 
+  _clearLayerAssignments() {
     for (const prev of this.selectedGroups) {
       prev.traverse((obj) => {
         if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
@@ -140,15 +198,92 @@ export class SilhouetteOutline {
         }
       });
     }
-    this.selectedGroups = nextGroups;
-    for (const g of this.selectedGroups) {
-      g.traverse((obj) => {
+    for (const prev of this.otherGroups) {
+      prev.traverse((obj) => {
         if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
-          obj.layers.enable(1);
+          obj.layers.disable(4);
         }
       });
     }
-    this.targetOpacity = this.selectedGroups.length > 0 ? 1.0 : 0.0;
+    this.selectedGroups = [];
+    this.otherGroups = [];
+  }
+
+  clearImmediate() {
+    this._clearLayerAssignments();
+    this.opacity = 0;
+    this.targetOpacity = 0;
+    this.quadMaterial.uniforms.uOpacity.value = 0;
+    this.fadeQuadMaterial.uniforms.uFadeAlpha.value = 0;
+    this._maskDirty = true;
+  }
+
+  setSelectedObject(groupOrGroups, otherGroupOrGroups = []) {
+    const nextGroups = Array.isArray(groupOrGroups)
+      ? groupOrGroups.filter(Boolean)
+      : groupOrGroups
+        ? [groupOrGroups]
+        : [];
+    const nextOthers = Array.isArray(otherGroupOrGroups)
+      ? otherGroupOrGroups.filter(Boolean)
+      : otherGroupOrGroups
+        ? [otherGroupOrGroups]
+        : [];
+
+    // When cursor exits hover, keep current layers & mask cached so opacity fades out smoothly
+    if (nextGroups.length === 0) {
+      this.targetOpacity = 0.0;
+      return;
+    }
+
+    const sameSelected =
+      nextGroups.length === this.selectedGroups.length &&
+      nextGroups.every((g, i) => g === this.selectedGroups[i]);
+    const sameOthers =
+      nextOthers.length === this.otherGroups.length &&
+      nextOthers.every((g, i) => g === this.otherGroups[i]);
+    if (sameSelected && sameOthers) {
+      this.targetOpacity = 1.0;
+      return;
+    }
+    this._maskDirty = true;
+
+    if (!sameSelected) {
+      for (const prev of this.selectedGroups) {
+        prev.traverse((obj) => {
+          if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
+            obj.layers.disable(1);
+          }
+        });
+      }
+      this.selectedGroups = nextGroups;
+      for (const g of this.selectedGroups) {
+        g.traverse((obj) => {
+          if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
+            obj.layers.enable(1);
+          }
+        });
+      }
+    }
+
+    if (!sameOthers) {
+      for (const prev of this.otherGroups) {
+        prev.traverse((obj) => {
+          if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
+            obj.layers.disable(4);
+          }
+        });
+      }
+      this.otherGroups = nextOthers;
+      for (const g of this.otherGroups) {
+        g.traverse((obj) => {
+          if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
+            obj.layers.enable(4);
+          }
+        });
+      }
+    }
+    this.targetOpacity = 1.0;
   }
 
   refreshSelection() {
@@ -159,17 +294,30 @@ export class SilhouetteOutline {
         }
       });
     }
+    for (const g of this.otherGroups) {
+      g.traverse((obj) => {
+        if (obj.isMesh && !obj.userData?.isHitProxy && !obj.userData?.isDigitalOverlay) {
+          obj.layers.enable(4);
+        }
+      });
+    }
     this._maskDirty = true;
   }
 
   update(dt) {
     const desired = this.settings.enabled ? this.targetOpacity : 0.0;
-    const speed = desired > this.opacity ? 14.0 : 12.0;
+    const speed = desired > this.opacity ? 11.0 : 8.5;
     this.opacity += (desired - this.opacity) * (1 - Math.exp(-speed * dt));
     if (Math.abs(this.opacity - desired) < 0.002) {
       this.opacity = desired;
+      if (desired === 0 && this.selectedGroups.length > 0) {
+        this._clearLayerAssignments();
+      }
     }
     this.quadMaterial.uniforms.uOpacity.value = this.opacity * this.settings.opacity;
+    const spotSuppress = 1.0 - Math.min(1.0, this._spotlightMix * 2.5);
+    this.fadeQuadMaterial.uniforms.uFadeAlpha.value =
+      (1.0 - this.settings.dimOpacity) * this.opacity * spotSuppress;
   }
 
   resize(width, height, dpr) {
@@ -250,8 +398,13 @@ export class SilhouetteOutline {
   render(renderer, scene, camera) {
     if (this.selectedGroups.length === 0 || this.opacity <= 0.002) return;
 
-    const scissor = this._computeScreenScissor(camera);
-    if (scissor && (scissor.w <= 0 || scissor.h <= 0)) return;
+    const isOpacityMode = this.settings.hoverMode === 'opacity';
+    if (isOpacityMode) {
+      if (this.otherGroups.length === 0 || this.fadeQuadMaterial.uniforms.uFadeAlpha.value <= 0.002) return;
+    }
+
+    const scissor = isOpacityMode ? null : this._computeScreenScissor(camera);
+    if (!isOpacityMode && scissor && (scissor.w <= 0 || scissor.h <= 0)) return;
 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
@@ -264,15 +417,25 @@ export class SilhouetteOutline {
       !this._lastProjection.equals(camera.projectionMatrix);
     if (needsMask) {
       const previousLayers = camera.layers.mask;
-      camera.layers.set(1);
       scene.background = null;
-      scene.overrideMaterial = this.maskMaterial;
-
       renderer.setRenderTarget(this.maskRT);
       renderer.autoClear = false;
       renderer.setClearColor(0x000000, 0);
-      renderer.clear(true, false, false);
-      renderer.render(scene, camera);
+
+      if (isOpacityMode) {
+        renderer.clear(true, true, false);
+        camera.layers.set(4);
+        scene.overrideMaterial = this.dimMaskMaterial;
+        renderer.render(scene, camera);
+        camera.layers.set(1);
+        scene.overrideMaterial = this.occluderMaskMaterial;
+        renderer.render(scene, camera);
+      } else {
+        renderer.clear(true, false, false);
+        camera.layers.set(1);
+        scene.overrideMaterial = this.maskMaterial;
+        renderer.render(scene, camera);
+      }
 
       camera.layers.mask = previousLayers;
       scene.background = prevBg;
@@ -283,10 +446,11 @@ export class SilhouetteOutline {
       this._maskDirty = false;
     }
 
-    // Composite crisp outline over the main framebuffer, scissored to the hovered object's screen box
     renderer.setRenderTarget(prevTarget);
     renderer.autoClear = false;
-    if (scissor) {
+    if (isOpacityMode) {
+      renderer.render(this.fadeQuadScene, this.quadCamera);
+    } else if (scissor) {
       const prevScissorTest = renderer.getScissorTest();
       renderer.getScissor(this._prevScissor);
       renderer.setScissorTest(true);
@@ -303,7 +467,11 @@ export class SilhouetteOutline {
   dispose() {
     this.maskRT.dispose();
     this.maskMaterial.dispose();
+    this.dimMaskMaterial.dispose();
+    this.occluderMaskMaterial.dispose();
     this.quadMaterial.dispose();
     this.quadMesh.geometry.dispose();
+    this.fadeQuadMaterial.dispose();
+    this.fadeQuadMesh.geometry.dispose();
   }
 }

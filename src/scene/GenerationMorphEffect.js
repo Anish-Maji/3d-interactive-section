@@ -147,7 +147,10 @@ export class GenerationMorphEffect {
     this._morphMaterialMap = new Map();
     this._morphClones = new Set();
     this._morphSwaps = [];
+    this._meshMorphMaterial = new WeakMap();
     this._morphMaterialsBound = false;
+    this._restCompilePromise = null;
+    this._disposed = false;
     this._rootMeshes = new WeakMap();
     this._cubeSeeds = [];
     this._sparkSeeds = [];
@@ -417,31 +420,37 @@ export class GenerationMorphEffect {
           mat ? this._getOrCreateMorphMaterial(mat, productId, roleTag, roleValue, baseU) : mat,
         );
         this._morphSwaps.push({ mesh: obj, baseMaterial: baseMaterials, morphMaterial: morphMaterials });
+        this._meshMorphMaterial.set(obj, morphMaterials);
       } else if (obj.material) {
         const baseMat = obj.material;
         const morphMat = this._getOrCreateMorphMaterial(baseMat, productId, roleTag, roleValue, baseU);
         this._morphSwaps.push({ mesh: obj, baseMaterial: baseMat, morphMaterial: morphMat });
+        this._meshMorphMaterial.set(obj, morphMat);
       }
     });
   }
 
+  _syncMorphMaterialProps() {
+    for (const { baseMat, morphMat } of this._morphMaterialMap.values()) {
+      if (morphMat.color && baseMat.color) morphMat.color.copy(baseMat.color);
+      if (typeof baseMat.roughness === 'number') morphMat.roughness = baseMat.roughness;
+      if (typeof baseMat.metalness === 'number') morphMat.metalness = baseMat.metalness;
+      if (morphMat.normalScale && baseMat.normalScale) morphMat.normalScale.copy(baseMat.normalScale);
+      if (morphMat.clearcoatNormalScale && baseMat.clearcoatNormalScale) {
+        morphMat.clearcoatNormalScale.copy(baseMat.clearcoatNormalScale);
+      }
+      if (typeof baseMat.envMapIntensity === 'number') morphMat.envMapIntensity = baseMat.envMapIntensity;
+      if (typeof baseMat.emissiveIntensity === 'number') morphMat.emissiveIntensity = baseMat.emissiveIntensity;
+      morphMat.envMap = baseMat.envMap;
+      if (morphMat.envMapRotation && baseMat.envMapRotation) {
+        morphMat.envMapRotation.copy(baseMat.envMapRotation);
+      }
+    }
+  }
+
   _syncAndApplyMorphMaterials(useMorph) {
     if (useMorph) {
-      for (const { baseMat, morphMat } of this._morphMaterialMap.values()) {
-        if (morphMat.color && baseMat.color) morphMat.color.copy(baseMat.color);
-        if (typeof baseMat.roughness === 'number') morphMat.roughness = baseMat.roughness;
-        if (typeof baseMat.metalness === 'number') morphMat.metalness = baseMat.metalness;
-        if (morphMat.normalScale && baseMat.normalScale) morphMat.normalScale.copy(baseMat.normalScale);
-        if (morphMat.clearcoatNormalScale && baseMat.clearcoatNormalScale) {
-          morphMat.clearcoatNormalScale.copy(baseMat.clearcoatNormalScale);
-        }
-        if (typeof baseMat.envMapIntensity === 'number') morphMat.envMapIntensity = baseMat.envMapIntensity;
-        if (typeof baseMat.emissiveIntensity === 'number') morphMat.emissiveIntensity = baseMat.emissiveIntensity;
-        morphMat.envMap = baseMat.envMap;
-        if (morphMat.envMapRotation && baseMat.envMapRotation) {
-          morphMat.envMapRotation.copy(baseMat.envMapRotation);
-        }
-      }
+      this._syncMorphMaterialProps();
     }
     if (this._morphMaterialsBound === useMorph) return;
     this._morphMaterialsBound = useMorph;
@@ -451,22 +460,107 @@ export class GenerationMorphEffect {
     }
   }
 
-  compileMorphMaterials(renderer, camera, scene, extraRoots = []) {
-    const compileTargets = [...extraRoots, this.cubesMesh, this.sparksMesh].filter(Boolean);
-    const promises = [];
-    // Compile both resting PBR programs and discard-enabled morph programs off-screen
-    for (let i = 0; i < compileTargets.length; i++) {
-      promises.push(renderer.compileAsync(compileTargets[i], camera, scene));
+  _collectUniqueMaterialMeshes(roots, useMorphMaterial = false) {
+    const seen = new Set();
+    const result = [];
+    for (let r = 0; r < roots.length; r++) {
+      const root = roots[r];
+      if (!root) continue;
+      root.traverse((obj) => {
+        if (!obj.isMesh || obj.userData?.isHitProxy || obj.userData?.isDigitalOverlay) return;
+        const mat = useMorphMaterial ? (this._meshMorphMaterial.get(obj) || obj.material) : obj.material;
+        if (!mat) return;
+        const typeFlags = `${obj.isBatchedMesh ? 'b' : ''}${obj.isInstancedMesh ? 'i' : ''}${obj.isSkinnedMesh ? 's' : ''}`;
+        let hasUnseen = false;
+        if (Array.isArray(mat)) {
+          for (let i = 0; i < mat.length; i++) {
+            const m = mat[i];
+            if (!m) continue;
+            const key = `${m.uuid}|${typeFlags}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              hasUnseen = true;
+            }
+          }
+        } else {
+          const key = `${mat.uuid}|${typeFlags}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            hasUnseen = true;
+          }
+        }
+        if (hasUnseen) {
+          result.push({ mesh: obj, material: useMorphMaterial ? mat : null });
+        }
+      });
     }
-    const wasBound = this._morphMaterialsBound;
-    this._syncAndApplyMorphMaterials(true);
-    for (let i = 0; i < compileTargets.length; i++) {
-      promises.push(renderer.compileAsync(compileTargets[i], camera, scene));
+    return result;
+  }
+
+  _compileMeshSyncSafe(renderer, camera, scene, mesh, overrideMaterial = null, receiveShadowOverride = null) {
+    const prevVis = mesh.visible;
+    const prevMat = mesh.material;
+    const prevReceiveShadow = mesh.receiveShadow;
+    mesh.visible = true;
+    if (overrideMaterial !== null) {
+      mesh.material = overrideMaterial;
     }
-    if (!wasBound) {
-      this._syncAndApplyMorphMaterials(false);
+    if (receiveShadowOverride !== null) {
+      mesh.receiveShadow = receiveShadowOverride;
     }
-    return Promise.all(promises);
+    const p = renderer.compileAsync(mesh, camera, scene);
+    mesh.visible = prevVis;
+    mesh.material = prevMat;
+    mesh.receiveShadow = prevReceiveShadow;
+    return p;
+  }
+
+  async compileMorphMaterials(renderer, camera, scene, v1Roots = [], v2Roots = [], { isUrgent = () => true } = {}) {
+    if (this._disposed) return [];
+    const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Phase 1 (morph-critical): cubes/sparks particles + deduplicated morph shaders across V1 and V2
+    // Match _setAllReceiveShadow(false) from startTransition() so Three.js WebGLPrograms cache keys hit
+    this._syncMorphMaterialProps();
+    const morphJobs = [];
+    if (this.cubesMesh) morphJobs.push({ mesh: this.cubesMesh, material: null, receiveShadow: null });
+    if (this.sparksMesh) morphJobs.push({ mesh: this.sparksMesh, material: null, receiveShadow: null });
+    const uniqueMorphMeshes = this._collectUniqueMaterialMeshes([...v1Roots, ...v2Roots], true);
+    for (let i = 0; i < uniqueMorphMeshes.length; i++) {
+      morphJobs.push({ ...uniqueMorphMeshes[i], receiveShadow: false });
+    }
+
+    const phase1Pending = [];
+    for (let i = 0; i < morphJobs.length; i++) {
+      if (this._disposed) return phase1Pending;
+      const { mesh, material, receiveShadow } = morphJobs[i];
+      phase1Pending.push(this._compileMeshSyncSafe(renderer, camera, scene, mesh, material, receiveShadow));
+      if (!isUrgent() && i + 1 < morphJobs.length) {
+        await yieldFrame();
+      }
+    }
+    await Promise.all(phase1Pending);
+    if (this._disposed) return [];
+
+    // Phase 2 (non-blocking background): deduplicated V1 resting PBR shaders (yield per material)
+    if (!this._restCompilePromise) {
+      const uniqueRestMeshes = this._collectUniqueMaterialMeshes(v1Roots, false);
+      this._restCompilePromise = (async () => {
+        const restPending = [];
+        for (let i = 0; i < uniqueRestMeshes.length; i++) {
+          if (this._disposed) return;
+          restPending.push(
+            this._compileMeshSyncSafe(renderer, camera, scene, uniqueRestMeshes[i].mesh, null, null),
+          );
+          if (i + 1 < uniqueRestMeshes.length) {
+            await yieldFrame();
+          }
+        }
+        await Promise.all(restPending);
+      })().catch(() => {});
+    }
+
+    return phase1Pending;
   }
 
   get isActive() {
@@ -806,6 +900,7 @@ export class GenerationMorphEffect {
   }
 
   dispose() {
+    this._disposed = true;
     this._syncAndApplyMorphMaterials(false);
     for (const mat of this._morphClones) {
       mat.dispose();

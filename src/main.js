@@ -17,6 +17,7 @@ import { SilhouetteOutline } from './scene/SilhouetteOutline.js';
 import { DigitalConstructEffect } from './scene/DigitalConstructEffect.js';
 import { GenerationMorphEffect } from './scene/GenerationMorphEffect.js';
 import { StudioParticles } from './scene/StudioParticles.js';
+import { TagHologramRenderer } from './scene/TagHologramRenderer.js';
 import { InteractionManager } from './interaction/InteractionManager.js';
 import { CursorLoader } from './ui/CursorLoader.js';
 import { TagOverlay } from './ui/TagOverlay.js';
@@ -396,6 +397,7 @@ export async function createBaazEcosystemStage(container, options = {}) {
     models.entries.battery,
   ].filter(Boolean);
   const digitalConstruct = new DigitalConstructEffect(digitalConstructTargets);
+  const tagHolograms = models.withScooterUpright(() => new TagHologramRenderer(models.entries));
   const morphEffect = new GenerationMorphEffect(scene, models, quality);
 
   let activeGeneration = '2.0';
@@ -403,15 +405,16 @@ export async function createBaazEcosystemStage(container, options = {}) {
   let gen1Mix = 0;
   let v1Ready = false;
   let v1Loading = false;
+  let v1PreloadUrgent = false;
   let v1PreloadPromise = null;
 
   const gen1Settings = {
     whiteColor: '#eef1f6',
     whiteRoughness: 0.18,
     amberColor: '#ffac00',
-    doorColor: '#181c22',
-    doorRoughness: 0.58,
-    doorBumpScale: 0.38,
+    doorColor: '#050608',
+    doorRoughness: 0.62,
+    doorBumpScale: 0.18,
     batteryColor: '#aeb6c4',
     batteryRoughness: 0.48,
     peelScale: 0.06,
@@ -431,7 +434,7 @@ export async function createBaazEcosystemStage(container, options = {}) {
     for (const btn of genButtons) {
       btn.classList.toggle('is-active', btn.dataset.gen === targetGeneration);
     }
-    genSwitch.classList.toggle('is-loading', v1Loading);
+    genSwitch.classList.toggle('is-loading', v1Loading && targetGeneration === '1.0');
   };
 
   const preloadV1Assets = async () => {
@@ -460,8 +463,15 @@ export async function createBaazEcosystemStage(container, options = {}) {
           models.entries.battery?.v2Root,
           models.entries.batteryHoriz?.v2Root,
         ];
-        // Compile resting V1 + morph clone programs off-screen without altering live visibility
-        await morphEffect.compileMorphMaterials(renderer, camera, scene, [...v1Roots, ...v2MorphRoots]);
+        // Time-slice V1 resting + morph clone compilation in background, accelerating if user requests Gen 1.0
+        await morphEffect.compileMorphMaterials(
+          renderer,
+          camera,
+          scene,
+          v1Roots,
+          v2MorphRoots,
+          { isUrgent: () => v1PreloadUrgent || targetGeneration === '1.0' },
+        );
         if (isDestroyed) return false;
         v1Ready = true;
         return true;
@@ -489,6 +499,7 @@ export async function createBaazEcosystemStage(container, options = {}) {
     wakeLoop();
 
     if (nextGen === '1.0' && !v1Ready) {
+      v1PreloadUrgent = true;
       await preloadV1Assets();
       if (targetGeneration !== '1.0' || isDestroyed) {
         if (quality.pauseReflectorOnMorph && !morphEffect.isActive) {
@@ -828,13 +839,15 @@ export async function createBaazEcosystemStage(container, options = {}) {
     loadDebugMenu(false).catch(() => {});
   }
 
-  // Exercise the actual spotlight/shadow pipeline behind the loading overlay.
-  // Renderer.compileAsync alone does not prepare the VSM depth and blur passes.
+  // Exercise the actual spotlight/shadow/slideCoverage pipelines behind the loading overlay.
+  // Renderer.compileAsync alone does not prepare the VSM depth, blur, or companion dissolve shaders.
   scene.updateMatrixWorld();
+  models.setBatterySlide(0.5);
   lighting.update(2, 'battery', models.entries.battery, true);
   stage.update(lighting.spotlightMix);
   scene.updateMatrixWorld();
   postProcessing.render(0, lighting.spotlightMix);
+  models.setBatterySlide(0);
   lighting.update(2, null, null);
   stage.update(0);
   lighting.invalidateShadows();
@@ -854,9 +867,16 @@ export async function createBaazEcosystemStage(container, options = {}) {
   const retreatRotation = new THREE.Matrix4();
   const tempTargetPos = new THREE.Vector3();
   const outlineTargets = [];
+  const otherTargets = [];
+  const hoverWallColor = new THREE.Color();
+  const hoverPlinthColor = new THREE.Color();
+  const gen1WallColor = new THREE.Color();
+  const gen1PlinthColor = new THREE.Color();
   let lastIsDarkStage = null;
   let lastShowInspector = null;
   let lastIsPhonePrompt = null;
+  let wasTransformMoving = false;
+  let centerStageGtaoTick = 0;
 
   function renderFrame(now) {
     rafId = null;
@@ -892,19 +912,28 @@ export async function createBaazEcosystemStage(container, options = {}) {
       benchmark?.begin(now);
       const snapshot = interaction.update(dt);
 
-      // Outline active ONLY during base-state hover / HAWKEYE hover — OFF in Center Stage and during generation morph!
+      // Hover highlight active ONLY during base-state hover / HAWKEYE hover — OFF in Center Stage and during generation morph!
       outlineTargets.length = 0;
+      otherTargets.length = 0;
       if (!morphEffect.isActive && snapshot.outlineId && !snapshot.isCenterStage) {
         const mainGrp = models.entries[snapshot.outlineId]?.group;
         if (mainGrp) outlineTargets.push(mainGrp);
         if (snapshot.outlineId === 'battery' && models.entries.batteryHoriz?.group?.visible) {
           outlineTargets.push(models.entries.batteryHoriz.group);
         }
+        for (const p of PRODUCTS) {
+          if (p.id === snapshot.outlineId) continue;
+          const grp = models.entries[p.id]?.group;
+          if (grp) otherTargets.push(grp);
+        }
+        if (snapshot.outlineId !== 'battery' && models.entries.batteryHoriz?.group?.visible) {
+          otherTargets.push(models.entries.batteryHoriz.group);
+        }
       }
-      outline.setSelectedObject(outlineTargets);
       if (morphEffect.isActive) {
-        outline.opacity = 0;
+        outline.clearImmediate();
       } else {
+        outline.setSelectedObject(outlineTargets, otherTargets);
         outline.update(dt);
       }
 
@@ -1044,6 +1073,7 @@ export async function createBaazEcosystemStage(container, options = {}) {
       // Phone hover triggers digital cyber-blue constructs ONLY after the 2s loader completes
       const isPhoneDigitalMode = snapshot.spotlightId === 'phone' && !snapshot.isCenterStage;
       const digitalMix = digitalConstruct.update(dt, isPhoneDigitalMode);
+      tagHolograms.update(dt, digitalMix);
 
       // Spotlight + dark stage activates on ALL 4 objects (including HAWKEYE) after 2s dwell completes
       const spotEntry = snapshot.spotlightId ? models.entries[snapshot.spotlightId] : null;
@@ -1058,24 +1088,40 @@ export async function createBaazEcosystemStage(container, options = {}) {
 
       if (transformMoved || poseMoved) {
         if (transformMoved) interaction.invalidateRaycast();
-        stage.markReflectorDirty();
         lighting.invalidateShadows();
-        postProcessing.invalidateGeometry();
-        outline.invalidateGeometry();
-      } else if (morphActive) {
-        if (morphEffect.shadowsJustChanged) {
-          lighting.invalidateShadows();
-        }
-        if (
-          !quality.pauseReflectorOnMorph &&
-          quality.morphReflectorInterval > 0 &&
-          morphEffect.frameCount % quality.morphReflectorInterval === 0
-        ) {
+        if (!snapshot.isCenterStage) {
           stage.markReflectorDirty();
+          postProcessing.invalidateGeometry();
+          outline.invalidateGeometry();
+        } else if (centerStageGtaoTick++ % 3 === 0) {
+          postProcessing.invalidateGeometry();
+        }
+        wasTransformMoving = true;
+      } else {
+        if (wasTransformMoving) {
+          wasTransformMoving = false;
+          centerStageGtaoTick = 0;
+          postProcessing.invalidateGeometry();
+        }
+        if (morphActive) {
+          if (morphEffect.shadowsJustChanged) {
+            lighting.invalidateShadows();
+          }
+          if (
+            !quality.pauseReflectorOnMorph &&
+            quality.morphReflectorInterval > 0 &&
+            morphEffect.frameCount % quality.morphReflectorInterval === 0
+          ) {
+            stage.markReflectorDirty();
+          }
         }
       }
 
       stage.update(spotlightMix);
+      hoverWallColor.set(stage.backdropSettings.wallColor).lerp(gen1WallColor.set(gen1Settings.wallColor), gen1Mix);
+      hoverPlinthColor.set(stage.backdropSettings.plinthColor).lerp(gen1PlinthColor.set(gen1Settings.plinthColor), gen1Mix);
+      outline.setBackdropColors(hoverWallColor, hoverPlinthColor);
+      outline.setSpotlightMix(spotlightMix);
       models.setProductDimming(snapshot.isCenterStage ? snapshot.activeId : null, spotlightMix);
       models.updateEmissives(spotlightMix, snapshot.spotlightId);
 
@@ -1149,13 +1195,20 @@ export async function createBaazEcosystemStage(container, options = {}) {
       tagOverlay.update(camera, snapshot, spotlightMix, digitalMix);
 
       const needsDraw = forceDraw || transformMoved || poseMoved || shadowDirty || morphActive ||
-        glitchChanged || particlesActive || gen1GradeChanging || spotlightMix !== lastDrawnMix || digitalConstruct.frameChanged ||
+        glitchChanged || particlesActive || gen1GradeChanging || spotlightMix !== lastDrawnMix ||
+        digitalConstruct.frameChanged || digitalMix > 0.05 ||
         outline.opacity !== lastOutlineOpacity || snapshot.outlineId !== lastOutlineId ||
         !lastView.equals(camera.matrixWorld);
       if (needsDraw) {
         scene.updateMatrixWorld();
         postProcessing.render(dt, spotlightMix);
         outline.render(renderer, scene, camera);
+        tagHolograms.render(
+          renderer,
+          { height: Math.max(1, container.clientHeight) },
+          tagOverlay.getHologramRects(),
+          digitalMix,
+        );
         forceDraw = false;
         lastView.copy(camera.matrixWorld);
         lastDrawnMix = spotlightMix;
@@ -1238,10 +1291,10 @@ export async function createBaazEcosystemStage(container, options = {}) {
   wakeLoop();
   requestAnimationFrame(() => loadingOverlay.classList.add('is-hidden'));
 
-  // Start 1.0 background asset prefetch & async shader warm-up right after first paint
+  // Start 1.0 background asset prefetch & time-sliced shader warm-up right after first paint
   const prefetchTimer = setTimeout(() => {
     preloadV1Assets().catch(() => {});
-  }, 250);
+  }, 50);
 
   return {
     destroy() {
@@ -1269,6 +1322,7 @@ export async function createBaazEcosystemStage(container, options = {}) {
       tagOverlay.dispose();
       debugMenu?.dispose();
       digitalConstruct.dispose();
+      tagHolograms.dispose();
       morphEffect.dispose();
       studioParticles.dispose();
       postProcessing.dispose();

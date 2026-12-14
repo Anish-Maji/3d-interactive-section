@@ -203,7 +203,8 @@ export const PRODUCTS = [
   {
     id: 'phone',
     eyebrow: 'the software suite',
-    title: 'HAWKEYE',
+    title: 'HAWK AI',
+    v1Title: 'HAWKEYE',
     metric: 'FULL-STACK OS',
     url: '/hawkeye',
     modelPath: null,

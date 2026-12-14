@@ -9,25 +9,37 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const TELEMETRY_FEEDS = {
   scooter: [
-    '> [OK] MCU_SYNC 25.0 KM/H NOMINAL',
-    '> [TX] GPS_LOCK 28.494°N 77.082°E',
-    '> [OK] BMS_BUS 51.8V · SOC 94%',
-    '> [IO] SIDESTAND_SNSR DEPLOYED',
-    '> [TX] HEARTBEAT IN-DEL-01 14ms',
+    '> [SYS] MCU_BUS: CAN-FD 500kbps OK',
+    '> [NET] MQTT_TLS: IN-DEL-01 11ms',
+    '> [BMS] PACK_BUS: 51.84V · SOC 94%',
+    '> [GPS] RTK_LOCK: 28.494°N 77.082°E',
+    '> [OTA] FW_VER: v4.12.8-STABLE',
+    '> [AI_] RANGE_EST: 88.4 KM OPTIMAL',
+    '> [IO_] AUTH_TKN: V-7762 VERIFIED',
+    '> [DRV] TORQUE_MAP: ECO-PRO ACTIVE',
+    '> [CHK] FAULT_CODE: 0x000 NOMINAL',
   ],
   swapStation: [
-    '> [BAY] 9/9 SLOTS ONLINE · 2.0 kVA',
-    '> [OK] THERMAL_LOOP 29.4°C OPTIMAL',
-    '> [TX] RFID_AUTH READY · TLS 1.3',
-    '> [OK] GRID_SYNC 230.4V 50.0Hz',
-    '> [IO] DOOR_LOCKS VERIFIED SEALED',
+    '> [BAY] SLOTS_9/9: READY · 2.0 kVA',
+    '> [SYS] GRID_SYNC: 230.4V · 50.0Hz',
+    '> [TMP] CRYO_LOOP: 28.9°C OPTIMAL',
+    '> [NET] CLOUD_RPC: TLS 1.3 14ms',
+    '> [AI_] LOAD_BAL: QUEUE_WEIGHT 0.24',
+    '> [SEC] LOCK_ARRAY: ALL BAYS SEALED',
+    '> [SWP] LAST_SWAP: 16:41:08 (24s)',
+    '> [PWR] PHASE_PF: 0.992 CLEAN',
+    '> [CHK] FAULT_CODE: 0x000 NOMINAL',
   ],
   battery: [
-    '> [CELL] LFP_16S BALANCED Δ8mV',
-    '> [OK] PACK_TEMP 31.2°C · IP67',
-    '> [TX] CYCLE_CNT 412 / 2000+',
-    '> [OK] CHARGE_READY 1.50 kWh',
-    '> [IO] CAN_BUS 500kbps ACTIVE',
+    '> [BMS] CELL_16S: ΔV 6mV BALANCED',
+    '> [TMP] CORE_TEMP: 30.8°C · IP67',
+    '> [CAN] TELEM_TX: 100Hz STREAM OK',
+    '> [SOH] CAPACITY: 98.4% · 412 CYC',
+    '> [AI_] PREHEAT: STANDBY · 1.50 kWh',
+    '> [SEC] CRYPTO_ID: AES-256 AUTH OK',
+    '> [CHG] FAST_BUS: 32.0A READY',
+    '> [OTA] BMS_FW: v3.9.4-VERIFIED',
+    '> [CHK] FAULT_CODE: 0x000 NOMINAL',
   ],
 };
 
@@ -103,17 +115,23 @@ export class TagOverlay {
         .join('');
 
       const feed = TELEMETRY_FEEDS[product.id];
+      const holoHtml = feed
+        ? `<span class="baaz-tag-holo" data-holo-slot="${product.id}" aria-hidden="true"></span>`
+        : '';
       const telemetryHtml = feed
         ? `
           <span class="baaz-tag-telemetry">
             <span class="baaz-tag-telemetry-head">
               <span class="baaz-tag-telemetry-dot"></span>
-              <span>STATUS // LIVE</span>
+              <span>HAWK_AI // LIVE_TELEMETRY</span>
             </span>
             <span class="baaz-tag-telemetry-log" data-telemetry-log>
               <span class="baaz-tag-telemetry-line">${feed[0]}</span>
               <span class="baaz-tag-telemetry-line">${feed[1]}</span>
               <span class="baaz-tag-telemetry-line">${feed[2]}</span>
+              <span class="baaz-tag-telemetry-line">${feed[3]}</span>
+              <span class="baaz-tag-telemetry-line">${feed[4]}</span>
+              <span class="baaz-tag-telemetry-line">${feed[5]}</span>
             </span>
           </span>
         `
@@ -125,6 +143,7 @@ export class TagOverlay {
       card.dataset.productId = product.id;
       card.setAttribute('aria-label', `${product.title} — ${product.metric}`);
       card.innerHTML = `
+        ${holoHtml}
         <span class="baaz-tag-eyebrow">${product.eyebrow}</span>
         <span class="baaz-tag-title">${product.title}</span>
         <span class="baaz-tag-box">
@@ -155,10 +174,12 @@ export class TagOverlay {
         titleEl: card.querySelector('.baaz-tag-title'),
         metricEl: card.querySelector('.baaz-tag-metric'),
         specsEl: card.querySelector('.baaz-tag-specs'),
+        holoEl: card.querySelector('.baaz-tag-holo'),
         telemetryLines: Array.from(card.querySelectorAll('.baaz-tag-telemetry-line')),
         feed: feed || null,
         lastFeedTick: -1,
         cachedRect: { left: 0, top: 0, right: 0, height: 0 },
+        holoRect: { left: 0, top: 0, width: 0, height: 0 },
         lastClasses: {
           isActive: null,
           isSpotlighted: null,
@@ -173,9 +194,30 @@ export class TagOverlay {
         lastPoints: '',
       });
     }
+    this._holoRects = new Map();
     this._glitchTimer = null;
     this._glitchRaf = null;
     this._isV1 = false;
+  }
+
+  getHologramRects() {
+    if (this._holoRects.size > 0) {
+      const cr = this.root.getBoundingClientRect();
+      this._containerRect.left = cr.left;
+      this._containerRect.top = cr.top;
+      this._containerRect.width = cr.width;
+      this._containerRect.height = cr.height;
+      for (const [id, holoRect] of this._holoRects.entries()) {
+        const item = this.items.get(id);
+        if (!item?.holoEl) continue;
+        const hr = item.holoEl.getBoundingClientRect();
+        holoRect.left = hr.left - cr.left;
+        holoRect.top = hr.top - cr.top;
+        holoRect.width = hr.width;
+        holoRect.height = hr.height;
+      }
+    }
+    return this._holoRects;
   }
 
   _updateSpecRows(specsEl, specs) {
@@ -249,12 +291,23 @@ export class TagOverlay {
     this._containerRect.width = cr.width;
     this._containerRect.height = cr.height;
 
-    for (const item of this.items.values()) {
+    this._holoRects.clear();
+    for (const [id, item] of this.items.entries()) {
       const r = item.card.getBoundingClientRect();
       item.cachedRect.left = r.left;
       item.cachedRect.top = r.top;
       item.cachedRect.right = r.right;
       item.cachedRect.height = r.height;
+      if (item.holoEl && item.lastClasses.isDigitalConstruct) {
+        const hr = item.holoEl.getBoundingClientRect();
+        if (hr.width > 4 && hr.height > 4) {
+          item.holoRect.left = hr.left - cr.left;
+          item.holoRect.top = hr.top - cr.top;
+          item.holoRect.width = hr.width;
+          item.holoRect.height = hr.height;
+          this._holoRects.set(id, item.holoRect);
+        }
+      }
     }
     this._rectsDirty = false;
   }
@@ -341,18 +394,32 @@ export class TagOverlay {
         item.cachedRect.top = r.top;
         item.cachedRect.right = r.right;
         item.cachedRect.height = r.height;
+        if (item.holoEl) {
+          if (isDigitalConstruct) {
+            const hr = item.holoEl.getBoundingClientRect();
+            if (hr.width > 4 && hr.height > 4) {
+              item.holoRect.left = hr.left - containerRect.left;
+              item.holoRect.top = hr.top - containerRect.top;
+              item.holoRect.width = hr.width;
+              item.holoRect.height = hr.height;
+              this._holoRects.set(id, item.holoRect);
+            }
+          } else {
+            this._holoRects.delete(id);
+          }
+        }
       }
 
-      // Tick live scrolling console telemetry lines when HAWKEYE digital construct mode is active
-      if (isDigitalConstruct && item.telemetryLines.length === 3 && item.feed) {
-        const tick = Math.floor(performance.now() / 1150);
+      // Tick live scrolling 6-line console telemetry when HAWK AI digital construct mode is active
+      if (isDigitalConstruct && item.telemetryLines.length === 6 && item.feed) {
+        const tick = Math.floor(performance.now() / 900);
         if (tick !== item.lastFeedTick) {
           item.lastFeedTick = tick;
           const n = item.feed.length;
-          item.telemetryLines[0].textContent = item.feed[tick % n];
-          item.telemetryLines[1].textContent = item.feed[(tick + 1) % n];
-          item.telemetryLines[2].textContent = item.feed[(tick + 2) % n];
-          item.telemetryLines[2].classList.add('is-latest');
+          for (let li = 0; li < 6; li++) {
+            item.telemetryLines[li].textContent = item.feed[(tick + li) % n];
+          }
+          item.telemetryLines[5].classList.add('is-latest');
         }
       }
 

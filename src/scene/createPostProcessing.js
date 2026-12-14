@@ -115,18 +115,20 @@ const CinemaFinishShader = {
       // A lens artifact is occluded at its emitter, across the whole streak.
       if (uFlare.w > 0.001) {
         vec2 offset = (vUv - uFlare.xy) * vec2(uAspect, 1.);
-        if (abs(offset.x) < 0.22 && abs(offset.y) < 0.085) {
+        if (abs(offset.x) < 0.44 && abs(offset.y) < 0.20) {
           float depth = texture2D(tSceneDepth, uFlare.xy).r;
           float visibility = smoothstep(-0.00008, 0.00002, depth - uFlare.z);
           // The apparent streak contracts as the lamp turns away on either side.
           float axial = clamp(uFlare.w, 0., 1.);
-          float streak = exp(-abs(offset.x) * mix(76., 29., axial) - abs(offset.y) * 670.);
+          float streakWide = exp(-abs(offset.x) * mix(44., 15., axial) - abs(offset.y) * 155.);
+          float streakCore = exp(-abs(offset.x) * mix(38., 13., axial) - abs(offset.y) * 320.);
+          float streak = streakWide * 0.72 + streakCore * 0.48;
           float radius = length(offset);
-          float halo = exp(-radius * 115.) + 0.13 * axial * exp(-radius * 48.);
-          float taper = (1. - smoothstep(0.14, 0.22, abs(offset.x))) *
-                        (1. - smoothstep(0.06, 0.085, abs(offset.y)));
+          float halo = exp(-radius * 62.) + 0.22 * axial * exp(-radius * 24.);
+          float taper = (1. - smoothstep(0.28, 0.44, abs(offset.x))) *
+                        (1. - smoothstep(0.12, 0.20, abs(offset.y)));
           texel.rgb += visibility * uFlare.w * taper *
-            (vec3(1.42, 1.46, 1.54) * halo + vec3(0.92, 0.96, 1.02) * streak);
+            (vec3(1.42, 1.46, 1.54) * halo + vec3(1.05, 1.09, 1.15) * streak);
         }
       }
       // Scene-referred contrast pivoted around 18% mid-grey before AgX tone mapping

@@ -150,15 +150,20 @@ export class DigitalConstructEffect {
           vec3 grid = abs(fract(vWorldPos * 14.0 - 0.5) - 0.5);
           float wire = 1.0 - smoothstep(0.0, 0.065, min(grid.x, min(grid.y, grid.z)));
 
-          // Pure Baaz-orange activation wipe & telemetry scan pulse (no yellow tint mixing)
+          // Pure Baaz-orange activation wipe & periodic telemetry scan pulse + CRT scanline modulation
           float revealEdge = exp(-abs(vWorldPos.y - uRevealY) * 26.0) * (1.0 - smoothstep(0.97, 1.0, uMix));
-          float telemetryScan = exp(-abs(vWorldPos.y - uPulseY) * 18.0) * 0.65 * smoothstep(0.75, 1.0, uMix);
+          float scanBand = exp(-abs(vWorldPos.y - uPulseY) * 16.0);
+          float scanCore = exp(-abs(vWorldPos.y - uPulseY) * 54.0);
+          float telemetryScan = scanBand * 0.85 * smoothstep(0.55, 1.0, uMix);
+          float crt = 0.91 + 0.09 * sin(gl_FragCoord.y * 1.35 - uTime * 6.0);
 
           vec3 col = uCoreColor;
           col += uGlyphColor * (wire * 0.22 + ndotl * 0.12);
           col += mix(uGlyphColor, uHeadColor, dropHead * 0.85) * glyphMask * (0.50 + trail * 0.95 + ndotl * 0.35);
           col += uRimColor * (fresnel * 0.78);
+          col *= crt;
           col += uScanColor * (revealEdge * 1.45 + telemetryScan);
+          col += uHeadColor * (scanCore * 0.65 * smoothstep(0.55, 1.0, uMix));
 
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
@@ -259,9 +264,9 @@ export class DigitalConstructEffect {
     this.frameChanged = previousMix !== this.digitalMix;
 
     if (active) {
-      // A single rising scan marks activation. Once it passes the products,
-      // only the glyph animation needs fresh frames.
-      const scanning = isActive && this.activationTime < 1.5;
+      // Initial reveal wipe followed by periodic upward laser scanline sweeps every 3.2s
+      const cycle = this.activationTime % 3.2;
+      const scanning = isActive && cycle < 1.35;
       const shaderTime = scanning ? this.elapsed : Math.floor(this.elapsed * 15) / 15;
       this.frameChanged ||= this.digitalMaterial.uniforms.uTime.value !== shaderTime;
       this.digitalMaterial.uniforms.uTime.value = shaderTime;
@@ -272,7 +277,7 @@ export class DigitalConstructEffect {
         this.digitalMix,
       );
       this.digitalMaterial.uniforms.uPulseY.value = scanning
-        ? -0.2 + this.activationTime * 2.15 : 4.0;
+        ? -0.25 + (cycle / 1.35) * 2.75 : 4.0;
     }
 
     return this.digitalMix;

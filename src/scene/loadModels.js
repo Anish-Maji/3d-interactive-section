@@ -5,6 +5,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { DEFAULT_PROFILE_ID, LAYOUT_PROFILES, PRODUCTS, STAGE_CONFIG } from '../config/products.js';
 import { createPhoneStand } from './createPhoneStand.js';
 import { batchStaticMeshes } from './batchStaticMeshes.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function hash2D(ix, iy) {
   const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
@@ -582,10 +583,10 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
             mat.emissive = new THREE.Color(0xf8fbff);
             mat.emissiveIntensity = 3.8;
           } else if (mat.name === 'Reflector') {
-            // Even circular headlight reflector disc for smooth, non-squarish headlight bloom
+            // Even circular headlight reflector disc — calmer base-state bloom, full punch in Center Stage
             mat.color.setHex(0xffffff);
             mat.emissive = new THREE.Color(0xf5f9ff);
-            mat.emissiveIntensity = 2.9;
+            mat.emissiveIntensity = 2.05;
           } else if ('envMapIntensity' in mat && !(mat instanceof THREE.MeshPhysicalMaterial)) {
             mat.envMapIntensity = 1.18;
           }
@@ -637,7 +638,7 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
             productId: config.id,
             material: mat,
             baseIntensity: mat.emissiveIntensity ?? 1.0,
-            spotBoost: mat.name === 'SS Screen' ? 1.15 : 1.4,
+            spotBoost: mat.name === 'Reflector' ? 1.98 : mat.name === 'SS Screen' ? 1.15 : 1.4,
           });
         }
       }
@@ -711,6 +712,7 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
       config,
       group: wrapper,
       v2Root: rootModel,
+      v2Animations: gltf.animations || [],
       v1Root: null,
       anchorNode,
       rigBones,
@@ -1099,10 +1101,10 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
             if (m.name === 'Car Paint.003' || m.name === 'Suspension Springs.001') {
               const phys = upgradePhysical(m, {
                 color: new THREE.Color(0xffac00),
-                roughness: 0.24,
+                roughness: 0.25,
                 metalness: 0.06,
                 clearcoat: 1.0,
-                clearcoatRoughness: 0.09,
+                clearcoatRoughness: 0.14,
                 normalMap: fineOrangePeelMap,
                 normalScale: new THREE.Vector2(0.06, 0.06),
                 clearcoatNormalMap: fineOrangePeelMap,
@@ -1110,6 +1112,19 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
                 envMapIntensity: 0.92,
               });
               v1MaterialRefs.amber.add(phys);
+              return phys;
+            }
+            if (config.id === 'swapStation' && m.name === 'Paint - Enamel Glossy (Black)') {
+              const phys = upgradePhysical(m, {
+                color: new THREE.Color(0x050608),
+                roughness: 0.62,
+                metalness: 0.0,
+                specularIntensity: 0.22,
+                normalMap: coarseDoorPeelMap,
+                normalScale: new THREE.Vector2(0.18, 0.18),
+                envMapIntensity: 0.28,
+              });
+              v1MaterialRefs.doors.add(phys);
               return phys;
             }
             return m;
@@ -1120,6 +1135,12 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
             : upgradeOne(obj.material);
 
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          if (config.id === 'scooter' && mats.some((m) => m && m.name === 'Car Paint.003')) {
+            // Restore hard sheet-metal creases across folded cowl panels while keeping fillets smooth
+            const oldGeo = obj.geometry;
+            obj.geometry = toCreasedNormals(oldGeo, THREE.MathUtils.degToRad(26));
+            oldGeo.dispose();
+          }
           if (
             mats.some(
               (m) =>
@@ -1177,14 +1198,7 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
               mat.metalness = 0.0;
               mat.needsUpdate = true;
             } else if (config.id === 'swapStation' && mat.name === 'Paint - Enamel Glossy (Black)') {
-              mat.color.setHex(0x181c22);
-              mat.metalness = 0.18;
-              mat.roughness = 0.58;
-              mat.normalMap = coarseDoorPeelMap;
-              mat.normalScale = new THREE.Vector2(0.38, 0.38);
-              mat.envMapIntensity = 1.15;
-              mat.needsUpdate = true;
-              v1MaterialRefs.doors.add(mat);
+              // Configured during upgradePhysical above with specularIntensity 0.22 for deep black doors
             } else if (mat.name === 'Gloss Black.004') {
               mat.metalness = 0.05;
               mat.roughness = 0.20;
@@ -1376,6 +1390,27 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
     hitProxies,
     ensureV1Loaded,
     applyGen1Settings,
+    withScooterUpright(fn) {
+      const scooterRoot = entries.scooter?.v2Root;
+      if (!scooterMixer || scooterParkActions.length === 0 || !scooterRoot) {
+        return fn();
+      }
+      const prevTimes = scooterParkActions.map((a) => a.time);
+      try {
+        for (const action of scooterParkActions) {
+          action.time = Math.max(0.001, action.getClip().duration);
+        }
+        scooterMixer.update(0);
+        scooterRoot.updateMatrixWorld(true);
+        return fn();
+      } finally {
+        for (let i = 0; i < scooterParkActions.length; i++) {
+          scooterParkActions[i].time = prevTimes[i];
+        }
+        scooterMixer.update(0);
+        scooterRoot.updateMatrixWorld(true);
+      }
+    },
     setActiveGeneration(gen) {
       activeGeneration = gen === '1.0' ? '1.0' : '2.0';
     },
@@ -1412,9 +1447,12 @@ export async function loadModels(scene, renderer, onProgress, quality = {}) {
       glowWorldPos.addScaledVector(glowForward, 0.035).project(camera);
       if (Math.abs(glowWorldPos.x) >= 1 || Math.abs(glowWorldPos.y) >= 1 ||
           Math.abs(glowWorldPos.z) >= 1) return;
-      const dim = productId && productId !== 'scooter' ? 1 - spotlightMix : 1;
+      const stateScale =
+        productId === 'scooter'
+          ? THREE.MathUtils.lerp(0.58, 1.0, spotlightMix)
+          : 0.58 * (1 - spotlightMix);
       flare.set(glowWorldPos.x * 0.5 + 0.5, glowWorldPos.y * 0.5 + 0.5,
-        glowWorldPos.z * 0.5 + 0.5, strength * facing * dim);
+        glowWorldPos.z * 0.5 + 0.5, strength * facing * stateScale);
     },
     updateBatterySlidePath() {
       const entry = entries.batteryHoriz;

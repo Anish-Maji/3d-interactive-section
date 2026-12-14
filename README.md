@@ -62,9 +62,9 @@ All shipped GLBs use Draco Edgebreaker geometry compression with embedded KTX2 (
 
 | Asset | Size | Triangles | Notes |
 |---|---:|---:|---|
-| `scooter.glb` | 1,576 KB | 174,499 | Rigged with 2 `ParkToUpright` animation tracks |
-| `swap-station.glb` | 1,501 KB | 177,642 | Uses `EXT_mesh_gpu_instancing` |
-| `battery.glb` | 570 KB | 69,634 | Pairs with `textures/Battery_normal.webp` |
+| `scooter.glb` | 2,044 KB | 209,812 | Rigged with 2 `ParkToUpright` animation tracks |
+| `swap-station.glb` | 1,790 KB | 182,651 | Uses `EXT_mesh_gpu_instancing` |
+| `battery.glb` | 660 KB | 74,369 | Pairs with `textures/Battery_normal.webp` |
 | `scooter-v1.glb` | 568 KB | 95,643 | Gen 1.0 scooter |
 | `swap-station-v1.glb` | 250 KB | 69,203 | Gen 1.0 swap station |
 | `battery-v1.glb` | 111 KB | 16,392 | Gen 1.0 battery (instanced as trio) |

@@ -516,19 +516,20 @@ body {
   transform: translateY(0);
 }
 
-/* Collapsible Transform Debug Menu */
+/* Collapsible Stage Inspector Debug Menu */
 .baaz-debug-root {
   position: absolute;
   left: 16px;
   bottom: 16px;
   z-index: 48;
-  font-family: var(--baaz-font);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .baaz-debug-toggle {
-  padding: 5px 10px;
+  padding: 5px 11px;
+  border-radius: 6px;
   border: 1px solid rgba(22, 25, 31, 0.22);
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--baaz-ink);
@@ -541,7 +542,7 @@ body {
 
 .baaz-debug-toggle:hover,
 .baaz-debug-toggle.is-active {
-  background: rgba(16, 19, 25, 0.9);
+  background: rgba(14, 17, 23, 0.94);
   border-color: var(--baaz-orange);
   color: #f5f7fa;
 }
@@ -549,18 +550,20 @@ body {
 .baaz-debug-panel {
   position: absolute;
   left: 0;
-  bottom: 38px;
-  width: 288px;
+  bottom: 40px;
+  width: 326px;
+  max-height: min(78vh, 640px);
   padding: 12px;
-  background: rgba(14, 17, 23, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border-radius: 10px;
+  background: rgba(13, 16, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: #eef2f6;
   display: none;
   flex-direction: column;
-  gap: 7px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  gap: 8px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .baaz-debug-panel.is-open {
@@ -575,93 +578,117 @@ body {
 }
 
 .baaz-debug-title {
-  font-size: 17px;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--baaz-orange);
+  text-transform: uppercase;
+  color: #f8fafc;
 }
 
 .baaz-debug-actions {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .baaz-debug-btn {
-  padding: 2px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e4e8ee;
-  font-family: var(--baaz-font);
-  font-size: 14px;
-  letter-spacing: 0.05em;
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dce3ec;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .baaz-debug-btn:hover {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
 }
 
 .baaz-debug-btn--accent {
-  border-color: rgba(242, 122, 26, 0.6);
-  color: #ffae6d;
+  border-color: rgba(255, 99, 0, 0.55);
+  background: rgba(255, 99, 0, 0.14);
+  color: #ffad73;
 }
 
-.baaz-debug-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-
-.baaz-debug-tab {
-  padding: 4px 2px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(238, 242, 246, 0.7);
-  font-family: var(--baaz-font);
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-}
-
-.baaz-debug-tab.is-active {
-  background: rgba(242, 122, 26, 0.2);
-  border-color: var(--baaz-orange);
+.baaz-debug-btn--accent:hover {
+  background: rgba(255, 99, 0, 0.28);
   color: #ffffff;
 }
 
 .baaz-debug-tools {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 5px;
-  margin-bottom: 8px;
 }
 
 .baaz-debug-tool-btn {
-  padding: 4px 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(238, 242, 246, 0.86);
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(238, 242, 246, 0.84);
   font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .baaz-debug-tool-btn.is-active {
-  background: rgba(255, 99, 0, 0.28);
+  background: rgba(255, 99, 0, 0.22);
   border-color: var(--baaz-orange);
   color: #ffffff;
 }
 
 .baaz-debug-tool-btn--shot {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.36);
   color: #7dd3fc;
 }
 
 .baaz-debug-tool-btn--shot:hover {
-  background: rgba(56, 189, 248, 0.3);
+  background: rgba(56, 189, 248, 0.24);
   color: #ffffff;
+}
+
+.baaz-debug-cats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.baaz-debug-cat {
+  padding: 5px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.68);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.baaz-debug-cat:hover {
+  color: #f8fafc;
+}
+
+.baaz-debug-cat.is-active {
+  background: var(--baaz-orange);
+  color: #ffffff;
+}
+
+.baaz-debug-context:empty {
+  display: none;
 }
 
 /* Hide UI mode (for clean previews & screenshots; keeps DEBUG button accessible) */
@@ -691,18 +718,43 @@ body {
   opacity: 0 !important;
 }
 
-/* HAWKEYE digital construct live STATUS telemetry console on other products */
+.baaz-tag--left-bottom.is-digital-construct,
+.baaz-tag--right-bottom.is-digital-construct {
+  transform: translateY(-148px);
+}
+
+.baaz-tag--left-top.is-digital-construct {
+  transform: translateY(-78px);
+}
+
+.baaz-tag-holo {
+  display: none;
+  position: relative;
+  width: 248px;
+  height: 164px;
+  margin-bottom: 2px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.baaz-tag.is-digital-construct .baaz-tag-holo {
+  display: block;
+}
+
+/* HAWK AI digital construct live STATUS telemetry console on other products */
 .baaz-tag-telemetry {
   display: none;
   flex-direction: column;
   gap: 3px;
   margin-top: 6px;
-  padding: 6px 8px;
-  background: rgba(4, 14, 24, 0.84);
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+  padding: 6px 9px;
+  background: rgba(4, 14, 24, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.58);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.18);
   text-align: left;
-  min-width: 210px;
+  min-width: 248px;
 }
 
 .baaz-tag.is-digital-construct .baaz-tag-eyebrow,
@@ -760,61 +812,148 @@ body {
   color: #e0f2fe;
 }
 
-.baaz-debug-profiles {
+.baaz-debug-profiles,
+.baaz-debug-select-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 8px;
 }
 
 .baaz-debug-profile-lbl {
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  color: rgba(238, 242, 246, 0.56);
-  margin-right: 2px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(203, 213, 225, 0.68);
 }
 
 .baaz-debug-profile-btn {
   flex: 1;
-  padding: 4px 6px;
+  padding: 5px 8px;
+  border-radius: 5px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: rgba(238, 242, 246, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(238, 242, 246, 0.82);
   font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .baaz-debug-profile-btn.is-active {
-  background: var(--baaz-orange);
+  background: rgba(255, 99, 0, 0.22);
   border-color: var(--baaz-orange);
   color: #ffffff;
+}
+
+.baaz-debug-select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.baaz-debug-select option {
+  background: #141821;
+  color: #f8fafc;
 }
 
 .baaz-debug-sliders {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 290px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  max-height: min(48vh, 410px);
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 4px;
+}
+
+.baaz-debug-sliders::-webkit-scrollbar {
+  width: 5px;
+}
+
+.baaz-debug-sliders::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.baaz-debug-sliders::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+}
+
+.baaz-debug-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.baaz-debug-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #ff9c59;
+  margin-bottom: 1px;
+}
+
+.baaz-debug-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.baaz-debug-mode-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.baaz-debug-mode-btn.is-active {
+  background: rgba(255, 99, 0, 0.24);
+  border-color: var(--baaz-orange);
+  color: #ffffff;
 }
 
 .baaz-debug-row {
   display: grid;
-  grid-template-columns: 84px 1fr 50px;
+  grid-template-columns: 112px 1fr 48px;
   align-items: center;
   gap: 8px;
+  transition: opacity 0.15s ease;
+}
+
+.baaz-debug-row.is-muted {
+  opacity: 0.42;
 }
 
 .baaz-debug-label {
-  font-size: 14px;
-  letter-spacing: 0.05em;
-  color: rgba(238, 242, 246, 0.82);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(226, 232, 240, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .baaz-debug-range {
@@ -825,17 +964,29 @@ body {
 
 .baaz-debug-checkbox {
   justify-self: start;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   margin: 0;
   accent-color: var(--baaz-orange);
   cursor: pointer;
 }
 
 .baaz-debug-val {
-  font-size: 15px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
-  color: #ffffff;
+  color: #f8fafc;
+}
+
+.baaz-debug-color {
+  width: 100%;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  cursor: pointer;
 }
 
 /* Initial loading overlay */
@@ -928,14 +1079,6 @@ body {
   color: #ffffff;
 }
 
-.baaz-debug-color {
-  width: 100%;
-  height: 22px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: transparent;
-  cursor: pointer;
-}
 
 /* Center-stage hero tag expansion & non-active tag fade-out */
 .baaz-tag.is-hidden-center,
